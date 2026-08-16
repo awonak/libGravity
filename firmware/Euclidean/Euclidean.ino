@@ -2,7 +2,7 @@
  * @file Gravity.ino
  * @author Adam Wonak (https://github.com/awonak/)
  * @brief Alt firmware version of Gravity by Sitka Instruments.
- * @version v2.0.1beta1 - February 2026 awonak
+ * @version 2.0.2 - awonak
  * @date 2026-02-21
  *
  * @copyright MIT - (c) 2026 - Adam Wonak - adam.wonak@gmail.com
@@ -225,22 +225,22 @@ void HandleEncoderPressed() {
   // Check if leaving editing mode should apply a selection.
   if (app.editing_param) {
     if (app.selected_channel == 0) { // main page
-      // TODO: rewrite as switch
-      if (app.selected_param == PARAM_MAIN_ENCODER_DIR) {
+      switch (app.selected_param) {
+      case PARAM_MAIN_ENCODER_DIR:
         app.encoder_reversed = app.selected_sub_param == 1;
         gravity.encoder.SetReverseDirection(app.encoder_reversed);
-      }
-      if (app.selected_param == PARAM_MAIN_ROTATE_DISP) {
+        break;
+      case PARAM_MAIN_ROTATE_DISP:
         app.rotate_display = app.selected_sub_param == 1;
         gravity.display.setFlipMode(app.rotate_display ? 1 : 0);
-      }
-      if (app.selected_param == PARAM_MAIN_SAVE_DATA) {
+        break;
+      case PARAM_MAIN_SAVE_DATA:
         if (app.selected_sub_param < StateManager::MAX_SAVE_SLOTS) {
           app.selected_save_slot = app.selected_sub_param;
           stateManager.saveData(app);
         }
-      }
-      if (app.selected_param == PARAM_MAIN_LOAD_DATA) {
+        break;
+      case PARAM_MAIN_LOAD_DATA:
         if (app.selected_sub_param < StateManager::MAX_SAVE_SLOTS) {
           app.selected_save_slot = app.selected_sub_param;
           // Load pattern data into app state.
@@ -254,25 +254,41 @@ void HandleEncoderPressed() {
             InitGravity(app);
           }
         }
-      }
-      if (app.selected_param == PARAM_MAIN_RESET_STATE) {
+        break;
+      case PARAM_MAIN_RESET_STATE:
         if (app.selected_sub_param == 0) { // Reset
           stateManager.reset(app);
           InitGravity(app);
         }
-      }
-      if (app.selected_param == PARAM_MAIN_FACTORY_RESET) {
+        break;
+      case PARAM_MAIN_FACTORY_RESET:
         if (app.selected_sub_param == 0) { // Erase
           // Show bootsplash during slow erase operation.
           Bootsplash();
           stateManager.factoryReset(app);
           InitGravity(app);
         }
+        break;
+      default:
+        break;
       }
     }
     // Only mark dirty and reset selected_sub_param when leaving editing mode.
     stateManager.markDirty();
     app.selected_sub_param = 0;
+  } else if (app.selected_channel == 0) {
+    // Entering edit mode: preload the sub-param from the current value for
+    // toggle-style params so editing starts from the actual setting.
+    switch (app.selected_param) {
+    case PARAM_MAIN_ENCODER_DIR:
+      app.selected_sub_param = app.encoder_reversed ? 1 : 0;
+      break;
+    case PARAM_MAIN_ROTATE_DISP:
+      app.selected_sub_param = app.rotate_display ? 1 : 0;
+      break;
+    default:
+      break;
+    }
   }
 
   app.editing_param = !app.editing_param;

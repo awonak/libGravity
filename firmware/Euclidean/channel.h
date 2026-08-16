@@ -2,7 +2,7 @@
  * @file channel.h
  * @author Adam Wonak (https://github.com/awonak/)
  * @brief Alt firmware version of Gravity by Sitka Instruments.
- * @version 2.0.1
+ * @version 2.0.2
  * @date 2025-07-04
  *
  * @copyright MIT - (c) 2025 - Adam Wonak - adam.wonak@gmail.com
@@ -13,8 +13,7 @@
 #define CHANNEL_H
 
 #include <Arduino.h>
-#include <libGravity.h>
-
+#include "digital_output.h"
 #include "euclidean.h"
 
 // Enums for CV Mod destination
@@ -69,6 +68,8 @@ public:
     cv1_dest = CV_DEST_NONE;
     cv2_dest = CV_DEST_NONE;
 
+    mute = false;
+
     pattern.Init(DEFAULT_PATTERN);
 
     // Calcule the clock mod pulses on init.
@@ -88,13 +89,14 @@ public:
   // Euclidean
   void setSteps(int val) {
     base_euc_steps = constrain(val, 1, MAX_PATTERN_LEN);
-    if (cv1_dest != CV_DEST_EUC_STEPS && cv2_dest != CV_DEST_EUC_STEPS) {
+    // Only push the base into the live pattern when a CV isn't driving steps.
+    if (!isCvDestActive(CV_DEST_EUC_STEPS)) {
       pattern.SetSteps(val);
     }
   }
   void setHits(int val) {
     base_euc_hits = constrain(val, 1, base_euc_steps);
-    if (cv1_dest != CV_DEST_EUC_HITS && cv2_dest != CV_DEST_EUC_HITS) {
+    if (!isCvDestActive(CV_DEST_EUC_HITS)) {
       pattern.SetHits(val);
     }
   }
@@ -104,23 +106,33 @@ public:
   CvDestination getCv1Dest() const { return cv1_dest; }
   CvDestination getCv2Dest() const { return cv2_dest; }
 
+  // Only report the cv-modulated value when a CV is actually routed to the
+  // given parameter; otherwise the stored cvmod value may be stale (e.g. left
+  // over after loading a slot) and would display as a wrong/"random" value.
+  inline bool isCvDestActive(CvDestination dest) const  __attribute__((always_inline)) {
+    return cv1_dest == dest || cv2_dest == dest;
+  }
+  inline bool isCvModActive() const  __attribute__((always_inline)) {
+    return cv1_dest != CV_DEST_NONE || cv2_dest != CV_DEST_NONE;
+  }
   // Getters (Get the BASE value for editing or cv modded value for display)
-
   int getClockMod(bool withCvMod = false) const {
     return pgm_read_word_near(&CLOCK_MOD[getClockModIndex(withCvMod)]);
   }
   int getClockModIndex(bool withCvMod = false) const {
-    return withCvMod ? cvmod_clock_mod_index : base_clock_mod_index;
+    return (withCvMod && isCvDestActive(CV_DEST_MOD))
+      ? cvmod_clock_mod_index
+      : base_clock_mod_index;
   }
-  bool isCvModActive() const {
-    return cv1_dest != CV_DEST_NONE || cv2_dest != CV_DEST_NONE;
-  }
-
   byte getSteps(bool withCvMod = false) const {
-    return withCvMod ? pattern.GetSteps() : base_euc_steps;
+    return (withCvMod && isCvDestActive(CV_DEST_EUC_STEPS)) 
+      ? pattern.GetSteps()
+      : base_euc_steps;
   }
   byte getHits(bool withCvMod = false) const {
-    return withCvMod ? pattern.GetHits() : base_euc_hits;
+    return (withCvMod && isCvDestActive(CV_DEST_EUC_HITS)) 
+      ? pattern.GetHits()
+      : base_euc_hits;
   }
 
   void toggleMute() { mute = !mute; }
@@ -192,7 +204,8 @@ public:
 
     int dest_mod = _calculateMod(CV_DEST_MOD, cv1_val, cv2_val,
                                  -(MOD_CHOICE_SIZE / 2), MOD_CHOICE_SIZE / 2);
-    cvmod_clock_mod_index = constrain(base_clock_mod_index + dest_mod, 0, 100);
+    cvmod_clock_mod_index =
+        constrain(base_clock_mod_index + dest_mod, 0, MOD_CHOICE_SIZE - 1);
 
     int step_mod =
         _calculateMod(CV_DEST_EUC_STEPS, cv1_val, cv2_val, 0, MAX_PATTERN_LEN);
